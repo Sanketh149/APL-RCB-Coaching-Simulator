@@ -23,10 +23,10 @@ Built for the **Agentic Premier League** hackathon.
 
 ```mermaid
 graph TB
-    subgraph Frontend["Frontend — React 19 + Vite"]
+    subgraph Frontend["Frontend - React 19 + Vite"]
         UI[React Pages]
-        UI --> Auth[Auth / Login]
-        UI --> Play[Play / Simulator]
+        UI --> Auth[Auth]
+        UI --> Play[Simulator]
         UI --> Result[Result + Agent Reasoning]
         UI --> Tournament[Weekly Tournament]
         UI --> Challenge[Head-to-Head Challenge]
@@ -35,46 +35,46 @@ graph TB
         UI --> Profile[Profile + History]
     end
 
-    subgraph Backend["Backend — FastAPI"]
+    subgraph Backend["Backend - FastAPI"]
         API[FastAPI App]
-        API --> AuthR[/auth — JWT login/register]
-        API --> EvalR[/evaluate — SSE stream]
-        API --> ScenR[/scenarios — random, replay, historical]
-        API --> TournR[/tournament — weekly rounds]
-        API --> ChalR[/challenge — P2P links]
-        API --> ProfR[/profile — stats, badges, streak]
-        API --> LbR[/leaderboard — global rankings]
+        API --> AuthR[POST /auth]
+        API --> EvalR[POST /evaluate - SSE]
+        API --> ScenR[GET /scenarios]
+        API --> TournR[GET /tournament]
+        API --> ChalR[POST /challenge]
+        API --> ProfR[GET /profile]
+        API --> LbR[GET /leaderboard]
     end
 
     subgraph AgentPipeline["Evaluation Pipeline"]
-        EvalR --> ML[XGBoost Model\n1,200 training scenarios\nfeatures: phase, RR, wickets, over]
-        EvalR --> MCP[MCP Cricket KB\nbowling tactics\nfielding patterns\nhistorical outcomes]
-        EvalR --> Gemini[Gemini 2.5 Flash\nAgent reasoning\nSSE streamed to browser]
-        ML --> Score[Merit Score 0–100]
+        EvalR --> ML[XGBoost Model]
+        EvalR --> MCP[MCP Cricket KB]
+        EvalR --> Gemini[Gemini 2.5 Flash]
+        ML --> Score[Merit Score 0-100]
         MCP --> Score
         Gemini --> Score
     end
 
-    subgraph DataLayer["Data Layer"]
-        DB[(SQLite\nrcb_simulator.db)]
-        DB --> Users[users\nstreak · badges · score]
-        DB --> Scenarios[scenarios\n50+ IPL situations]
-        DB --> Decisions[decisions\nuser_text · merit_score]
-        DB --> Challenges[challenges\ntoken · entries]
-        DB --> Tournaments[tournaments\nweek · scenario_ids]
+    subgraph DataLayer["Data Layer - SQLite"]
+        DB[(rcb_simulator.db)]
+        DB --> Users[users]
+        DB --> Scenarios[scenarios]
+        DB --> Decisions[decisions]
+        DB --> Challenges[challenges]
+        DB --> Tournaments[tournaments]
     end
 
     subgraph Features["Key Features"]
-        F1[Pressure Meter\nreq_rate vs run_rate + wickets]
-        F2[Historical Context\ncaptain decisions split bar]
-        F3[Streaks & Badges\n6 achievement types]
-        F4[Scenario Replay\n6-ball animated narrative]
-        F5[Weekly Tournament\nleaderboard per week]
-        F6[Challenge a Friend\nshare link · public scoring]
+        F1[Pressure Meter]
+        F2[Historical Context]
+        F3[Streaks and Badges]
+        F4[Scenario Replay]
+        F5[Weekly Tournament]
+        F6[Challenge a Friend]
     end
 
     Play -->|POST /evaluate| EvalR
-    EvalR -->|SSE reasoning stream| Result
+    EvalR -->|SSE stream| Result
     AgentPipeline --> DataLayer
     Frontend -->|Axios + JWT| Backend
     ScenR --> F1
