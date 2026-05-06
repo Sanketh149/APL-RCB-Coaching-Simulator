@@ -11,7 +11,8 @@ from database import User, get_db
 router = APIRouter(prefix="/auth", tags=["auth"])
 
 # ── Security config ───────────────────────────────────────────────────────────
-SECRET_KEY = "rcb-secret-key-2024"
+import os
+SECRET_KEY = os.environ.get("SECRET_KEY", "rcb-secret-key-2024")
 ALGORITHM = "HS256"
 ACCESS_TOKEN_EXPIRE_DAYS = 7
 

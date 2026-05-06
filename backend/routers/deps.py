@@ -9,7 +9,8 @@ from sqlalchemy.orm import Session
 
 from database import User, get_db
 
-SECRET_KEY = "rcb-secret-key-2024"
+import os
+SECRET_KEY = os.environ.get("SECRET_KEY", "rcb-secret-key-2024")
 ALGORITHM = "HS256"
 
 oauth2_scheme = OAuth2PasswordBearer(tokenUrl="/auth/login")

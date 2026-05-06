@@ -23,7 +23,8 @@ from database import Scenario, Tournament, TournamentEntry, User, get_db
 router = APIRouter(prefix="/tournament", tags=["tournament"])
 
 # ── Optional auth ─────────────────────────────────────────────────────────────
-SECRET_KEY = "rcb-secret-key-2024"
+import os
+SECRET_KEY = os.environ.get("SECRET_KEY", "rcb-secret-key-2024")
 ALGORITHM = "HS256"
 
 _optional_oauth2 = OAuth2PasswordBearer(tokenUrl="/auth/login", auto_error=False)
