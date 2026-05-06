@@ -1,0 +1,63 @@
+substitutions:
+  _REGION: us-central1
+  _PROJECT_ID: ${PROJECT_ID}
+
+steps:
+  # ── Backend: Build ───────────────────────────────────────────────────────────
+  - name: "gcr.io/cloud-builders/docker"
+    id: "build-backend"
+    args:
+      - build
+      - --tag
+      - "${_REGION}-docker.pkg.dev/${_PROJECT_ID}/rcb/rcb-backend:${SHORT_SHA}"
+      - --tag
+      - "${_REGION}-docker.pkg.dev/${_PROJECT_ID}/rcb/rcb-backend:latest"
+      - --cache-from
+      - "${_REGION}-docker.pkg.dev/${_PROJECT_ID}/rcb/rcb-backend:latest"
+      - ./backend
+
+  # ── Backend: Push ────────────────────────────────────────────────────────────
+  - name: "gcr.io/cloud-builders/docker"
+    id: "push-backend"
+    waitFor: ["build-backend"]
+    args:
+      - push
+      - --all-tags
+      - "${_REGION}-docker.pkg.dev/${_PROJECT_ID}/rcb/rcb-backend"
+
+  # ── Frontend: Build ──────────────────────────────────────────────────────────
+  # VITE_API_URL is injected at build time so it is baked into the JS bundle.
+  # Cloud Run deploys the backend first; replace the placeholder with the real URL
+  # by passing --substitutions _VITE_API_URL=https://... to gcloud builds submit.
+  - name: "gcr.io/cloud-builders/docker"
+    id: "build-frontend"
+    args:
+      - build
+      - --tag
+      - "${_REGION}-docker.pkg.dev/${_PROJECT_ID}/rcb/rcb-frontend:${SHORT_SHA}"
+      - --tag
+      - "${_REGION}-docker.pkg.dev/${_PROJECT_ID}/rcb/rcb-frontend:latest"
+      - --cache-from
+      - "${_REGION}-docker.pkg.dev/${_PROJECT_ID}/rcb/rcb-frontend:latest"
+      - --build-arg
+      - "VITE_API_URL=${_VITE_API_URL}"
+      - ./frontend
+
+  # ── Frontend: Push ───────────────────────────────────────────────────────────
+  - name: "gcr.io/cloud-builders/docker"
+    id: "push-frontend"
+    waitFor: ["build-frontend"]
+    args:
+      - push
+      - --all-tags
+      - "${_REGION}-docker.pkg.dev/${_PROJECT_ID}/rcb/rcb-frontend"
+
+images:
+  - "${_REGION}-docker.pkg.dev/${_PROJECT_ID}/rcb/rcb-backend:${SHORT_SHA}"
+  - "${_REGION}-docker.pkg.dev/${_PROJECT_ID}/rcb/rcb-backend:latest"
+  - "${_REGION}-docker.pkg.dev/${_PROJECT_ID}/rcb/rcb-frontend:${SHORT_SHA}"
+  - "${_REGION}-docker.pkg.dev/${_PROJECT_ID}/rcb/rcb-frontend:latest"
+
+options:
+  logging: CLOUD_LOGGING_ONLY
+  machineType: E2_HIGHCPU_8
