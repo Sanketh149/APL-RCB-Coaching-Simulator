@@ -2,31 +2,33 @@
 # deploy.sh — Deploy rcb-backend and rcb-frontend to Google Cloud Run
 #
 # Usage:
-#   ./deploy.sh [PROJECT_ID] [REGION]
-#
-# Defaults:
-#   PROJECT_ID  — current gcloud project
-#   REGION      — us-central1
-#
-# Required secrets (stored in Secret Manager):
-#   GEMINI_API_KEY, SECRET_KEY, DATABASE_URL
+#   ./deploy.sh [PROJECT_ID] [GEMINI_API_KEY] [REGION]
 #
 # Example:
-#   ./deploy.sh my-gcp-project us-central1
+#   ./deploy.sh my-gcp-project AIzaSy... us-central1
 
 set -euo pipefail
 
-# ── Configuration ─────────────────────────────────────────────────────────────
 PROJECT_ID="${1:-$(gcloud config get-value project)}"
-REGION="${2:-us-central1}"
+GEMINI_API_KEY="${2:?Error: GEMINI_API_KEY required as second argument}"
+REGION="${3:-us-central1}"
 REPO="rcb"
 REGISTRY="${REGION}-docker.pkg.dev/${PROJECT_ID}/${REPO}"
 BACKEND_SERVICE="rcb-backend"
 FRONTEND_SERVICE="rcb-frontend"
+SECRET_KEY="$(openssl rand -hex 32)"
 
 echo "==> Deploying to project: ${PROJECT_ID}  region: ${REGION}"
 
-# ── Ensure Artifact Registry repo exists ─────────────────────────────────────
+# Enable required APIs
+echo "==> Enabling required APIs..."
+gcloud services enable \
+    run.googleapis.com \
+    artifactregistry.googleapis.com \
+    cloudbuild.googleapis.com \
+    --project="${PROJECT_ID}"
+
+# Ensure Artifact Registry repo exists
 echo "==> Ensuring Artifact Registry repository '${REPO}' exists..."
 gcloud artifacts repositories describe "${REPO}" \
     --project="${PROJECT_ID}" \
@@ -37,7 +39,10 @@ gcloud artifacts repositories create "${REPO}" \
     --repository-format=docker \
     --description="RCB Coaching Simulator images"
 
-# ── Build & push images via Cloud Build ──────────────────────────────────────
+# Configure docker auth
+gcloud auth configure-docker "${REGION}-docker.pkg.dev" --quiet
+
+# Build & deploy backend
 echo "==> Building backend image..."
 gcloud builds submit ./backend \
     --project="${PROJECT_ID}" \
@@ -55,9 +60,8 @@ gcloud run deploy "${BACKEND_SERVICE}" \
     --cpu=1 \
     --min-instances=0 \
     --max-instances=10 \
-    --set-secrets="GEMINI_API_KEY=GEMINI_API_KEY:latest,SECRET_KEY=SECRET_KEY:latest,DATABASE_URL=DATABASE_URL:latest"
+    --set-env-vars="GEMINI_API_KEY=${GEMINI_API_KEY},SECRET_KEY=${SECRET_KEY},DATABASE_URL=sqlite:///./rcb_simulator.db"
 
-# Capture the backend URL for use as the frontend's API URL
 BACKEND_URL=$(gcloud run services describe "${BACKEND_SERVICE}" \
     --project="${PROJECT_ID}" \
     --region="${REGION}" \
@@ -66,33 +70,12 @@ BACKEND_URL=$(gcloud run services describe "${BACKEND_SERVICE}" \
 
 echo "==> Backend deployed at: ${BACKEND_URL}"
 
-# ── Build frontend image with baked-in API URL ────────────────────────────────
+# Build frontend with backend URL baked in
 echo "==> Building frontend image (VITE_API_URL=${BACKEND_URL})..."
 gcloud builds submit ./frontend \
     --project="${PROJECT_ID}" \
-    --tag="${REGISTRY}/${FRONTEND_SERVICE}:latest" \
-    --substitutions="_VITE_API_URL=${BACKEND_URL}" \
-    --config=- <<'CLOUDBUILD'
-steps:
-  - name: "gcr.io/cloud-builders/docker"
-    args:
-      - build
-      - --tag
-      - "$_IMAGE"
-      - --build-arg
-      - "VITE_API_URL=${_VITE_API_URL}"
-      - .
-images:
-  - "$_IMAGE"
-CLOUDBUILD
-
-# Note: the heredoc above passes _IMAGE implicitly; use the explicit approach below
-# if the inline config doesn't suit your Cloud Build setup:
-#
-#   gcloud builds submit ./frontend \
-#       --project="${PROJECT_ID}" \
-#       --config=cloudbuild.yaml \
-#       --substitutions="_REGION=${REGION},_PROJECT_ID=${PROJECT_ID},_VITE_API_URL=${BACKEND_URL}"
+    --substitutions="_REGION=${REGION},_PROJECT_ID=${PROJECT_ID},_VITE_API_URL=${BACKEND_URL}" \
+    --config=cloudbuild.yaml
 
 echo "==> Deploying frontend to Cloud Run..."
 gcloud run deploy "${FRONTEND_SERVICE}" \
@@ -113,9 +96,6 @@ FRONTEND_URL=$(gcloud run services describe "${FRONTEND_SERVICE}" \
     --platform=managed \
     --format="value(status.url)")
 
-echo "==> Frontend deployed at: ${FRONTEND_URL}"
-
-# ── Summary ───────────────────────────────────────────────────────────────────
 echo ""
 echo "============================================================"
 echo "  Deployment complete!"

@@ -75,7 +75,7 @@ def _build_gemini_client():
     try:
         import google.generativeai as genai  # type: ignore
         genai.configure(api_key=api_key)
-        return genai.GenerativeModel("gemini-2.0-flash")
+        return genai.GenerativeModel("gemini-2.5-flash")
     except Exception:
         try:
             import google.generativeai as genai  # type: ignore
@@ -209,24 +209,23 @@ Fielding Placement: {kb_fielding}
 
 Historical Outcomes: {kb_historical}
 
-## ML MODEL SCORE
-The machine learning model suggests a base merit score of {ml_score:.1f}/100 for this decision type and match situation.
-
 ## YOUR TASK
 1. Analyse the user's decision against the optimal decision
 2. Provide detailed reasoning (3-5 sentences) covering:
    - What the user got right
    - What they missed or could improve
    - How the decision relates to RCB's specific strengths/players
-3. Calibrate the final merit score (0-100) considering:
-   - Alignment with optimal decision (40%)
-   - Tactical reasoning quality (30%)
-   - Understanding of match pressure (20%)
-   - RCB player awareness (10%)
+3. Score the final merit (0-100) based ONLY on these criteria — ignore any ML hints:
+   - Alignment with optimal decision (40%): if the user said essentially the same thing, score 35-40 on this component
+   - Tactical reasoning quality (30%): how specific and well-reasoned is the decision
+   - Understanding of match pressure (20%): does the decision reflect the pressure index
+   - RCB player awareness (10%): are specific players or matchups mentioned
+
+   A decision that matches the optimal call should score 70-90. Only score below 40 if the decision is completely wrong or contradicts the optimal approach.
 
 Think step-by-step through the reasoning first, then conclude with the final score.
-At the very end of your response, output ONLY this JSON line (no markdown, no backticks):
-{{"merit_score": <number>, "captain_decision": "<optimal decision one sentence>", "summary": "<your 1-sentence verdict>"}}"""
+IMPORTANT: The very last line of your response must be ONLY this JSON — no markdown, no backticks, no code fences, no extra text after it:
+{{"merit_score": <number 0-100>, "captain_decision": "<optimal decision one sentence>", "summary": "<your 1-sentence verdict>"}}"""
 
     async def evaluate_stream(
         self, scenario: dict, user_text: str
@@ -289,7 +288,7 @@ At the very end of your response, output ONLY this JSON line (no markdown, no ba
             )
             full_text = ""
             response = self._genai_client.models.generate_content_stream(
-                model="gemini-2.0-flash",
+                model="gemini-2.5-flash",
                 contents=prompt,
             )
             for chunk in response:
@@ -301,7 +300,8 @@ At the very end of your response, output ONLY this JSON line (no markdown, no ba
             result = _extract_result_json(full_text, ml_score, scenario)
             yield _RESULT_SENTINEL + json.dumps(result)
 
-        except Exception:
+        except Exception as e:
+            print(f"[RCBAgent] Gemini error: {e}")
             async for chunk in _mock_stream(scenario, user_text, ml_score):
                 yield chunk
 
@@ -338,8 +338,11 @@ def _extract_result_json(full_text: str, fallback_score: float, scenario: dict) 
     Parses the final JSON line from the Gemini response.
     Falls back gracefully if parsing fails.
     """
-    # Try to find the JSON object at the end
-    lines = full_text.strip().split("\n")
+    # Strip markdown code fences Gemini sometimes wraps JSON in
+    clean = re.sub(r"```(?:json)?\s*|\s*```", " ", full_text)
+
+    # Try every line in reverse for a JSON object with merit_score
+    lines = clean.strip().split("\n")
     for line in reversed(lines):
         line = line.strip()
         if line.startswith("{") and "merit_score" in line:
@@ -348,16 +351,16 @@ def _extract_result_json(full_text: str, fallback_score: float, scenario: dict) 
             except json.JSONDecodeError:
                 pass
 
-    # Regex fallback
-    match = re.search(r'\{[^{}]*"merit_score"\s*:\s*[\d.]+[^{}]*\}', full_text)
+    # Broader regex — handles multi-key objects spanning one line
+    match = re.search(r'\{[^{}]*"merit_score"\s*:\s*[\d.]+[^{}]*\}', clean)
     if match:
         try:
             return json.loads(match.group())
         except json.JSONDecodeError:
             pass
 
-    # Try to extract just the merit score from the text
-    score_match = re.search(r'"merit_score"\s*:\s*([\d.]+)', full_text)
+    # Last resort — pull just the score number
+    score_match = re.search(r'"merit_score"\s*:\s*([\d.]+)', clean)
     score = float(score_match.group(1)) if score_match else fallback_score
 
     return {

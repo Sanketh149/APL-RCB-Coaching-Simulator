@@ -9,10 +9,6 @@ steps:
     args:
       - build
       - --tag
-      - "${_REGION}-docker.pkg.dev/${_PROJECT_ID}/rcb/rcb-backend:${SHORT_SHA}"
-      - --tag
-      - "${_REGION}-docker.pkg.dev/${_PROJECT_ID}/rcb/rcb-backend:latest"
-      - --cache-from
       - "${_REGION}-docker.pkg.dev/${_PROJECT_ID}/rcb/rcb-backend:latest"
       - ./backend
 
@@ -22,8 +18,7 @@ steps:
     waitFor: ["build-backend"]
     args:
       - push
-      - --all-tags
-      - "${_REGION}-docker.pkg.dev/${_PROJECT_ID}/rcb/rcb-backend"
+      - "${_REGION}-docker.pkg.dev/${_PROJECT_ID}/rcb/rcb-backend:latest"
 
   # ── Frontend: Build ──────────────────────────────────────────────────────────
   # VITE_API_URL is injected at build time so it is baked into the JS bundle.
@@ -34,14 +29,10 @@ steps:
     args:
       - build
       - --tag
-      - "${_REGION}-docker.pkg.dev/${_PROJECT_ID}/rcb/rcb-frontend:${SHORT_SHA}"
-      - --tag
-      - "${_REGION}-docker.pkg.dev/${_PROJECT_ID}/rcb/rcb-frontend:latest"
-      - --cache-from
       - "${_REGION}-docker.pkg.dev/${_PROJECT_ID}/rcb/rcb-frontend:latest"
       - --build-arg
       - "VITE_API_URL=${_VITE_API_URL}"
-      - ./frontend
+      - .
 
   # ── Frontend: Push ───────────────────────────────────────────────────────────
   - name: "gcr.io/cloud-builders/docker"
@@ -49,13 +40,10 @@ steps:
     waitFor: ["build-frontend"]
     args:
       - push
-      - --all-tags
-      - "${_REGION}-docker.pkg.dev/${_PROJECT_ID}/rcb/rcb-frontend"
+      - "${_REGION}-docker.pkg.dev/${_PROJECT_ID}/rcb/rcb-frontend:latest"
 
 images:
-  - "${_REGION}-docker.pkg.dev/${_PROJECT_ID}/rcb/rcb-backend:${SHORT_SHA}"
   - "${_REGION}-docker.pkg.dev/${_PROJECT_ID}/rcb/rcb-backend:latest"
-  - "${_REGION}-docker.pkg.dev/${_PROJECT_ID}/rcb/rcb-frontend:${SHORT_SHA}"
   - "${_REGION}-docker.pkg.dev/${_PROJECT_ID}/rcb/rcb-frontend:latest"
 
 options:
