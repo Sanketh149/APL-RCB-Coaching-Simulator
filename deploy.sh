@@ -74,8 +74,8 @@ echo "==> Backend deployed at: ${BACKEND_URL}"
 echo "==> Building frontend image (VITE_API_URL=${BACKEND_URL})..."
 gcloud builds submit ./frontend \
     --project="${PROJECT_ID}" \
-    --substitutions="_REGION=${REGION},_PROJECT_ID=${PROJECT_ID},_VITE_API_URL=${BACKEND_URL}" \
-    --config=cloudbuild.yaml
+    --substitutions="_VITE_API_URL=${BACKEND_URL}" \
+    --config=frontend/cloudbuild.yaml
 
 echo "==> Deploying frontend to Cloud Run..."
 gcloud run deploy "${FRONTEND_SERVICE}" \
